@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Admin Dashboard | TUG Global</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+  <style>
+    body {
+      font-family: Arial, sans-serif;
+      background: #f4f6f9;
+      margin: 0;
+    }
+
+    header {
+      background: #0f3d2e;
+      color: white;
+      padding: 20px;
+      text-align: center;
+    }
+
+    h2 {
+      color: #0f3d2e;
+    }
+
+    .container {
+      padding: 20px;
+    }
+
+    .card {
+      background: white;
+      padding: 20px;
+      margin-bottom: 20px;
+      border-radius: 10px;
+      box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    }
+
+    .item {
+      border-bottom: 1px solid #eee;
+      padding: 10px 0;
+    }
+
+    .item:last-child {
+      border-bottom: none;
+    }
+
+    .title {
+      font-weight: bold;
+      color: #c59d3d;
+    }
+
+    .btn {
+      background: #0f3d2e;
+      color: white;
+      padding: 10px 15px;
+      border: none;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-bottom: 15px;
+    }
+
+    .btn:hover {
+      background: #09271d;
+    }
+  </style>
+</head>
+
+<body>
+
+<header>
+  <h1>TUG Global Admin Dashboard</h1>
+</header>
+
+<div class="container">
+
+  <div class="card">
+    <h2>Contacts</h2>
+    <button class="btn" onclick="loadContacts()">Refresh Contacts</button>
+    <div id="contacts"></div>
+  </div>
+
+  <div class="card">
+    <h2>Job Applications</h2>
+    <button class="btn" onclick="loadCareers()">Refresh Applications</button>
+    <div id="careers"></div>
+  </div>
+
+</div>
+
+<script>
+const API_BASE = "http://localhost:5000"; 
+// 🔴 CHANGE THIS AFTER DEPLOYMENT
+
+async function loadContacts() {
+  const res = await fetch(API_BASE + "/api/admin/contacts", {
+    headers: {
+      "Authorization": "Basic " + btoa("admin:1234") // change later
+    }
+  });
+
+  const data = await res.json();
+  const container = document.getElementById("contacts");
+  container.innerHTML = "";
+
+  data.data.forEach(item => {
+    container.innerHTML += `
+      <div class="item">
+        <div class="title">${item.fullName}</div>
+        <div>Email: ${item.email}</div>
+        <div>Phone: ${item.phone}</div>
+        <div>Subject: ${item.subject}</div>
+        <div>${item.message}</div>
+      </div>
+    `;
+  });
+}
+
+async function loadCareers() {
+  const res = await fetch(API_BASE + "/api/admin/careers", {
+    headers: {
+      "Authorization": "Basic " + btoa("admin:1234")
+    }
+  });
+
+  const data = await res.json();
+  const container = document.getElementById("careers");
+  container.innerHTML = "";
+
+  data.data.forEach(item => {
+    container.innerHTML += `
+      <div class="item">
+        <div class="title">${item.fullName}</div>
+        <div>Email: ${item.email}</div>
+        <div>Phone: ${item.phone}</div>
+        <div>Position: ${item.position}</div>
+        <a href="${API_BASE + item.cvUrl}" target="_blank">Download CV</a>
+      </div>
+    `;
+  });
+}
+</script>
+
+</body>
+</html>
