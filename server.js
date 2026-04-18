@@ -35,7 +35,8 @@ function readJsonFile(filePath) {
   try {
     const raw = fs.readFileSync(filePath, 'utf8');
     return JSON.parse(raw || '[]');
-  } catch {
+  } catch (error) {
+    console.error(`Error reading ${filePath}:`, error);
     return [];
   }
 }
@@ -57,11 +58,14 @@ function requireAdminAuth(req, res, next) {
   const header = req.headers.authorization || '';
 
   if (!expectedUser || !expectedPass) {
-    return res.status(500).json({ success: false, message: 'Admin credentials are not configured.' });
+    return res.status(500).json({
+      success: false,
+      message: 'Admin credentials are not configured.'
+    });
   }
 
   if (!header.startsWith('Basic ')) {
-    res.setHeader('WWW-Authenticate', 'Basic realm=\"Admin Dashboard\"');
+    res.setHeader('WWW-Authenticate', 'Basic realm="Admin Dashboard"');
     return res.status(401).json({ success: false, message: 'Unauthorized.' });
   }
 
@@ -72,7 +76,7 @@ function requireAdminAuth(req, res, next) {
   const password = parts.join(':');
 
   if (!safeCompare(username, expectedUser) || !safeCompare(password, expectedPass)) {
-    res.setHeader('WWW-Authenticate', 'Basic realm=\"Admin Dashboard\"');
+    res.setHeader('WWW-Authenticate', 'Basic realm="Admin Dashboard"');
     return res.status(401).json({ success: false, message: 'Unauthorized.' });
   }
 
@@ -90,7 +94,7 @@ const storage = multer.diskStorage({
     cb(null, uploadsDir);
   },
   filename: function (req, file, cb) {
-    const safeName = file.originalname.replace(/\\s+/g, '-');
+    const safeName = file.originalname.replace(/\s+/g, '-').replace(/[^a-zA-Z0-9.\-_]/g, '');
     cb(null, `${Date.now()}-${safeName}`);
   }
 });
@@ -105,7 +109,7 @@ const fileFilter = (req, file, cb) => {
   if (allowed.includes(file.mimetype)) {
     cb(null, true);
   } else {
-    cb(new Error('Only PDF and Word documents are allowed.'), false);
+    cb(new Error('Only PDF, DOC, and DOCX files are allowed.'), false);
   }
 };
 
@@ -118,7 +122,7 @@ const upload = multer({
 const transporter = nodemailer.createTransport({
   host: process.env.EMAIL_HOST,
   port: Number(process.env.EMAIL_PORT) || 465,
-  secure: String(process.env.EMAIL_SECURE) !== 'false',
+  secure: String(process.env.EMAIL_SECURE).toLowerCase() === 'true',
   auth: {
     user: process.env.EMAIL_USER,
     pass: process.env.EMAIL_PASS
@@ -134,7 +138,10 @@ app.post('/api/contact', async (req, res) => {
     const { fullName, email, phone, subject, message } = req.body;
 
     if (!fullName || !email || !subject || !message) {
-      return res.status(400).json({ success: false, message: 'Please fill in all required contact fields.' });
+      return res.status(400).json({
+        success: false,
+        message: 'Please fill in all required contact fields.'
+      });
     }
 
     const entry = {
@@ -167,23 +174,53 @@ app.post('/api/contact', async (req, res) => {
       `
     });
 
-    res.status(200).json({ success: true, message: 'Contact message sent successfully.' });
+    return res.status(200).json({
+      success: true,
+      message: 'Contact message sent successfully.'
+    });
   } catch (error) {
     console.error('Contact form error:', error);
-    res.status(500).json({ success: false, message: 'Failed to send contact message.' });
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to send contact message.'
+    });
   }
 });
 
-app.post('/api/careers', upload.single('cv'), async (req, res) => {
+app.post('/api/careers', (req, res, next) => {
+  upload.single('cv')(req, res, function (err) {
+    if (err) {
+      if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
+        return res.status(400).json({
+          success: false,
+          message: 'File is too large. Maximum size is 5MB.'
+        });
+      }
+
+      return res.status(400).json({
+        success: false,
+        message: err.message || 'File upload failed.'
+      });
+    }
+
+    next();
+  });
+}, async (req, res) => {
   try {
     const { fullName, email, phone, position, message } = req.body;
 
     if (!fullName || !email || !phone || !position) {
-      return res.status(400).json({ success: false, message: 'Please fill in all required career fields.' });
+      return res.status(400).json({
+        success: false,
+        message: 'Please fill in all required career fields.'
+      });
     }
 
     if (!req.file) {
-      return res.status(400).json({ success: false, message: 'Please upload a CV or resume.' });
+      return res.status(400).json({
+        success: false,
+        message: 'Please upload a CV or resume.'
+      });
     }
 
     const entry = {
@@ -225,10 +262,16 @@ app.post('/api/careers', upload.single('cv'), async (req, res) => {
       ]
     });
 
-    res.status(200).json({ success: true, message: 'Career application submitted successfully.' });
+    return res.status(200).json({
+      success: true,
+      message: 'Career application submitted successfully.'
+    });
   } catch (error) {
     console.error('Career form error:', error);
-    res.status(500).json({ success: false, message: 'Failed to submit career application.' });
+    return res.status(500).json({
+      success: false,
+      message: 'Failed to submit career application.'
+    });
   }
 });
 
@@ -245,6 +288,7 @@ app.get('/api/admin/careers', requireAdminAuth, (req, res) => {
 app.get('/api/admin/stats', requireAdminAuth, (req, res) => {
   const contacts = readJsonFile(contactsFile);
   const careers = readJsonFile(careersFile);
+
   res.json({
     success: true,
     data: {
@@ -256,12 +300,10 @@ app.get('/api/admin/stats', requireAdminAuth, (req, res) => {
 
 app.use((err, req, res, next) => {
   console.error('Server error:', err);
-
-  if (err instanceof multer.MulterError && err.code === 'LIMIT_FILE_SIZE') {
-    return res.status(400).json({ success: false, message: 'File is too large. Maximum size is 5MB.' });
-  }
-
-  res.status(500).json({ success: false, message: err.message || 'Something went wrong on the server.' });
+  return res.status(500).json({
+    success: false,
+    message: err.message || 'Something went wrong on the server.'
+  });
 });
 
 app.listen(PORT, () => {
